@@ -1,0 +1,77 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: idempotent-payment-ledger
+  lifecycle:
+    timeout-per-shutdown-phase: 15s
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/payment_ledger}
+    username: ${DB_USER:ledger}
+    password: ${DB_PASSWORD:ledger}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:20}
+      minimum-idle: 5
+      connection-timeout: 5000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+      properties:
+        enable.idempotence: true
+    consumer:
+      group-id: ${APP_KAFKA_CONSUMER_GROUP:payment-ledger-consumers}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+app:
+  idempotency:
+    ttl-hours: ${APP_IDEMPOTENCY_TTL_HOURS:24}
+  outbox:
+    enabled: ${APP_OUTBOX_ENABLED:true}
+    poll-interval-ms: ${APP_OUTBOX_POLL_INTERVAL_MS:1000}
+    batch-size: ${APP_OUTBOX_BATCH_SIZE:50}
+    max-attempts: ${APP_OUTBOX_MAX_ATTEMPTS:5}
+  kafka:
+    topics:
+      payment-events: ${APP_KAFKA_TOPIC_PAYMENT_EVENTS:payment-events}
+      payment-events-dlt: ${APP_KAFKA_TOPIC_PAYMENT_EVENTS_DLT:payment-events.dlt}
+    dlt:
+      retry-backoff-ms: ${APP_KAFKA_DLT_RETRY_BACKOFF_MS:500}
+      max-retries: ${APP_KAFKA_DLT_MAX_RETRIES:2}
